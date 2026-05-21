@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading;
 
 class Program
 {
@@ -6,14 +7,19 @@ class Program
     {
         if (args.Length == 0)
         {
-            Console.WriteLine("Usage: vpnz-waybar --expressvpn|--mullvadvpn [--toggle]");
+            PrintHelp();
             return;
         }
 
         VpnMonitorBase? monitor = null;
         string provider = args[0].ToLower();
 
-        if (provider == "--expressvpn")
+        if (provider == "--help" || provider == "-h")
+        {
+            PrintHelp();
+            return;
+        }
+        else if (provider == "--expressvpn")
         {
             monitor = new ExpressVpnMonitor();
         }
@@ -23,7 +29,9 @@ class Program
         }
         else
         {
-            Console.WriteLine($"Unknown VPN provider: {provider}");
+            WaybarJson waybar = new WaybarJson();
+            waybar.PrintErr("Invalid VPN provider: " + provider);
+            Thread.Sleep(Timeout.Infinite);
             return;
         }
 
@@ -31,11 +39,18 @@ class Program
 
         if (isToggle)
         {
-            monitor.HandleToggle();
+            monitor.RunToggle();
         }
         else
         {
-            monitor.HandleMonitoring();
+            monitor.RunMonitoring();
         }
+    }
+
+    static void PrintHelp()
+    {
+        Console.WriteLine("Usage: vpn-waybar --<vpn-service> [--toggle]");
+        Console.WriteLine("                  --expressvpn");
+        Console.WriteLine("                  --mullvadvpn");
     }
 }

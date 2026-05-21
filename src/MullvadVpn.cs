@@ -18,11 +18,13 @@ public class MullvadVpnMonitor : VpnMonitorBase
     private readonly Regex statusRelayRegex = new Regex(@"Relay:\s*([^\s\r\n]+)", RegexOptions.Compiled);
     private readonly Regex statusLocationRegex = new Regex(@"Visible location:\s*(.*?)\.", RegexOptions.Compiled);
 
-    public override void HandleMonitoring()
+    public MullvadVpnMonitor() : base("mullvad") { }
+
+    protected override void HandleMonitoring()
     {
         ForceInitialStatusUpdate();
 
-        var logProcess = StartProcess("mullvad", "log listen");
+        var logProcess = StartProcess(executableName, "log listen");
 
         logProcess.OutputDataReceived += (sender, args) => 
         {
@@ -37,18 +39,18 @@ public class MullvadVpnMonitor : VpnMonitorBase
         Thread.Sleep(Timeout.Infinite);
     }
 
-    public override void HandleToggle()
+    protected override void HandleToggle()
     {
-        string output = RunCommand("mullvad", "status");
+        string output = RunCommand(executableName, "status");
 
         if (output.TrimStart().StartsWith("Connected", StringComparison.OrdinalIgnoreCase) || 
             output.TrimStart().StartsWith("Connecting", StringComparison.OrdinalIgnoreCase))
         {
-            RunCommand("mullvad", "disconnect");
+            RunCommand(executableName, "disconnect");
         }
         else
         {
-            RunCommand("mullvad", "connect");
+            RunCommand(executableName, "connect");
         }
     }
 
@@ -88,7 +90,7 @@ public class MullvadVpnMonitor : VpnMonitorBase
 
     private void ForceInitialStatusUpdate()
     {
-        string statusOutput = RunCommand("mullvad", "status");
+        string statusOutput = RunCommand(executableName, "status");
         lock (stateLock)
         {
             var lines = statusOutput.Split('\n');
@@ -121,6 +123,11 @@ public class MullvadVpnMonitor : VpnMonitorBase
             else if (firstLine.StartsWith("Connecting", StringComparison.OrdinalIgnoreCase))
             {
                 currentState = "Connecting";
+            }
+            else if (firstLine.StartsWith("Error", StringComparison.OrdinalIgnoreCase))
+            {
+                currentState = "Error";
+                ClearLocationData();
             }
             else
             {
@@ -156,39 +163,45 @@ public class MullvadVpnMonitor : VpnMonitorBase
 
     private void UpdateWaybar()
     {
-        string text;
-        string cssClass;
-        string tooltip = $"State: {currentState}";
+        var output = new WaybarJson();
+        output.Alt = currentState.ToLower();
+        output.Tooltip = $"State: {currentState}";
 
         if (currentState == "Connected")
         {
             string displayCode = string.IsNullOrEmpty(currentCountryCode) ? "???" : currentCountryCode;
-            text = $"<span size='14000'></span> {displayCode}";
+            output.Text = $"<span size='14000'></span> {displayCode}";
 
             string locationInfo = "";
             if (!string.IsNullOrEmpty(currentCity)) locationInfo += $"{currentCity}, ";
             locationInfo += currentCountry;
 
-            tooltip += $"\nLocation: {locationInfo}";
-            if (!string.IsNullOrEmpty(currentHost)) tooltip += $"\nHost: {currentHost}";
+            output.Tooltip += $"\nLocation: {locationInfo}";
+            if (!string.IsNullOrEmpty(currentHost)) output.Tooltip += $"\nHost: {currentHost}";
             
-            cssClass = "good";
+            output.CssClass = WaybarJson.WaybarCssClass.Connected;
         }
-        else if (currentState == "Disconnected" || currentState == "Disconnecting" || currentState == "Error")
+        else if (currentState == "Disconnected")
         {
-            text = "Disconnected";
-            cssClass = "critical";
+            output.Text = "Disconnected";
+            output.CssClass = WaybarJson.WaybarCssClass.Disconnected;
+        }
+        else if (currentState == "Disconnecting")
+        {
+            output.Text = "Disconnecting...";
+            output.CssClass = WaybarJson.WaybarCssClass.Disconnecting;
+        }
+        else if (currentState == "Error")
+        {
+            output.Text = "err";
+            output.CssClass = WaybarJson.WaybarCssClass.Error;
         }
         else
         {
-            text = "Connecting...";
-            cssClass = "warning";
+            output.Text = "Connecting...";
+            output.CssClass = WaybarJson.WaybarCssClass.Connecting;
         }
 
-        string escapedTooltip = tooltip.Replace("\n", "\\n").Replace("\"", "\\\"");
-        string escapedText = text.Replace("\"", "\\\"");
-        string jsonOutput = $"{{\"text\":\"{escapedText}\",\"alt\":\"{currentState.ToLower()}\",\"tooltip\":\"{escapedTooltip}\",\"class\":\"{cssClass}\"}}";
-
-        Console.WriteLine(jsonOutput);
+        output.Print();
     }
 }

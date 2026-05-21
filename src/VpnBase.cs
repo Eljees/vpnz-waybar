@@ -1,9 +1,66 @@
+using System;
 using System.Diagnostics;
+using System.Threading;
 
 public abstract class VpnMonitorBase
 {
-    public abstract void HandleMonitoring();
-    public abstract void HandleToggle();
+    protected string executableName;
+
+    protected VpnMonitorBase(string executableName)
+    {
+        this.executableName = executableName;
+    }
+
+    public void RunMonitoring()
+    {
+        if (!CheckExecutable(executableName))
+        {
+            PrintErrorAndHalt();
+            return;
+        }
+        HandleMonitoring();
+    }
+
+    public void RunToggle()
+    {
+        if (!CheckExecutable(executableName)) return;
+        HandleToggle();
+    }
+
+    protected abstract void HandleMonitoring();
+    protected abstract void HandleToggle();
+
+    private bool CheckExecutable(string fileName)
+    {
+        try
+        {
+            var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = "sh",
+                    Arguments = $"-c \"command -v {fileName}\"",
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                }
+            };
+            process.Start();
+            process.WaitForExit();
+            return process.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void PrintErrorAndHalt()
+    {
+        var output = new WaybarJson();
+        output.PrintErr($"Executable '{executableName}' not found on this system");
+        Thread.Sleep(Timeout.Infinite);
+    }
 
     protected string RunCommand(string fileName, string arguments)
     {

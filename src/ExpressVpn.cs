@@ -17,10 +17,12 @@ public class ExpressVpnMonitor : VpnMonitorBase
         {"italy", "IT"}, {"smart", "SMART"}
     };
 
-    public override void HandleMonitoring()
+    public ExpressVpnMonitor() : base("expressvpnctl") { }
+
+    protected override void HandleMonitoring()
     {
-        var stateProcess = StartProcess("expressvpnctl", "monitor connectionstate");
-        var regionProcess = StartProcess("expressvpnctl", "monitor region");
+        var stateProcess = StartProcess(executableName, "monitor connectionstate");
+        var regionProcess = StartProcess(executableName, "monitor region");
 
         stateProcess.OutputDataReceived += (sender, args) => 
         {
@@ -52,61 +54,59 @@ public class ExpressVpnMonitor : VpnMonitorBase
         Thread.Sleep(Timeout.Infinite);
     }
 
-    public override void HandleToggle()
+    protected override void HandleToggle()
     {
-        string output = RunCommand("expressvpnctl", "status");
+        string output = RunCommand(executableName, "status");
 
         if (output.TrimStart().StartsWith("Connected", StringComparison.OrdinalIgnoreCase))
         {
-            RunCommand("expressvpnctl", "disconnect");
+            RunCommand(executableName, "disconnect");
         }
         else
         {
-            RunCommand("expressvpnctl", "connect");
+            RunCommand(executableName, "connect");
         }
     }
 
     private void UpdateWaybar()
     {
-        string text;
-        string cssClass;
-        string tooltip = $"State: {currentState}";
+        var output = new WaybarJson();
+        output.Alt = currentState.ToLower();
+        output.Tooltip = $"State: {currentState}";
 
         if (currentState == "Connected")
         {
-            text = $"<span size='14000'></span> {GetCountryCode(currentRegion)}";
+            output.Text = $"<span size='14000'></span> {GetCountryCode(currentRegion)}";
 
             string displayRegion = string.IsNullOrEmpty(currentRegion) 
                 ? currentRegion 
                 : char.ToUpper(currentRegion[0]) + currentRegion.Substring(1);
-            tooltip += $"\nRegion: {displayRegion}";
             
-            cssClass = "good";
+            output.Tooltip += $"\nRegion: {displayRegion}";
+            output.CssClass = WaybarJson.WaybarCssClass.Connected;
         }
-        else if (currentState == "Disconnected" || currentState == "Disconnecting")
+        else if (currentState == "Disconnected")
         {
-            text = "Disconnected";
-            cssClass = "critical";
+            output.Text = "Disconnected";
+            output.CssClass = WaybarJson.WaybarCssClass.Disconnected;
+        }
+        else if (currentState == "Disconnecting")
+        {
+            output.Text = "Disconnecting...";
+            output.CssClass = WaybarJson.WaybarCssClass.Disconnecting;
+        }
+        else if (currentState == "Error")
+        {
+            output.Text = "err";
+            output.CssClass = WaybarJson.WaybarCssClass.Error;
         }
         else
         {
-            text = "Connecting...";
-            cssClass = "warning";
+            output.Text = "Connecting...";
+            output.CssClass = WaybarJson.WaybarCssClass.Connecting;
         }
 
-        var output = new
-        {
-            text = text,
-            alt = currentState.ToLower(),
-            tooltip = tooltip,
-            @class = cssClass
-        };
-
-        string escapedTooltip = tooltip.Replace("\n", "\\n").Replace("\"", "\\\"");
-        string escapedText = text.Replace("\"", "\\\"");
-        string jsonOutput = $"{{\"text\":\"{escapedText}\",\"alt\":\"{currentState.ToLower()}\",\"tooltip\":\"{escapedTooltip}\",\"class\":\"{cssClass}\"}}";
-
-        Console.WriteLine(jsonOutput);
+        output.Print();
     }
 
     private string GetCountryCode(string region)
