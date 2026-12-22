@@ -49,8 +49,8 @@ class Program
 
     static void PrintHelp()
     {
-        Console.WriteLine("Usage: vpn-waybar --<vpn-service> [--toggle]");
-        Console.WriteLine("                  --expressvpn");
-        Console.WriteLine("                  --mullvadvpn");
+        Console.WriteLine("Usage: vpnz-waybar --<vpn-service> [--toggle]");
+        Console.WriteLine("                   --expressvpn");
+        Console.WriteLine("                   --mullvadvpn");
     }
 }
